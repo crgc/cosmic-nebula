@@ -1,7 +1,7 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'Gravity Wells',
+  title: 'Cosmic Nebula — for you 🌸',
   description: 'Interactive gravity simulation — trigonometry, vector math, and physics in motion',
 };
 
