@@ -15,6 +15,7 @@ import { spawnBurst, physicsStep } from './lib/physics';
 import { SnesMusic } from './lib/audio/SnesMusic';
 import { AmbientSound } from './lib/audio/AmbientSound';
 import { getRenderer, RendererMode } from './lib/renderers/index';
+import InfoPanel from './InfoPanel';
 
 // Module-level audio singletons — one instance survives across React re-renders
 // (DIP: Game depends on the AudioEngine interface, not the concrete classes)
@@ -31,6 +32,7 @@ export default function Game() {
   const [intensity, setIntensity] = useState(50);
   const [autoMotion, setAutoMotion] = useState(false);
   const [snesMode, setSnesMode] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
 
   useEffect(() => {
     if (ended) return undefined;
@@ -218,6 +220,8 @@ export default function Game() {
   const onSnesMode = useCallback(() => ctrlRef.current.toggleSnesMode?.(), []);
   const onRestart = useCallback(() => ctrlRef.current.restart?.(), []);
 
+  const onInfo = useCallback(() => setShowInfo((v) => !v), []);
+
   const onQuit = useCallback(() => {
     const s = stRef.current;
     if (s) {
@@ -249,6 +253,7 @@ export default function Game() {
   const quitCls = cx(styles.btn, styles.btnQuit, sn && styles.snesBtn, sn && styles.snsBtnQuit);
   const amoCls = cx(styles.btn, sn && styles.snesBtn, autoMotion && (sn ? styles.snsBtnActive : styles.btnActive));
   const snsBtnCls = cx(styles.btn, sn && styles.snesBtn, sn && styles.snsBtnActive);
+  const infoCls = cx(styles.btn, sn && styles.snesBtn, showInfo && (sn ? styles.snsBtnActive : styles.btnActive));
 
   if (ended) {
     return (
@@ -284,12 +289,14 @@ export default function Game() {
         <div className={sepCls} />
         <button className={amoCls} onClick={onAutoMotion} title={autoMotion ? 'Manual wells' : 'Auto-move wells'}>⊙</button>
         <button className={snsBtnCls} onClick={onSnesMode} title={snesMode ? 'Exit SNES mode' : 'SNES mode'}>👾</button>
+        <button className={infoCls} onClick={onInfo} title="How it works">✦</button>
         <button className={btnCls} onClick={onPause} title={paused ? 'Resume' : 'Pause'}>
           {paused ? '▶' : '⏸'}
         </button>
         <button className={btnCls} onClick={onRestart} title="Restart">↺</button>
         <button className={quitCls} onClick={onQuit} title="Quit">✕</button>
       </div>
+      {showInfo && <InfoPanel onClose={() => setShowInfo(false)} />}
     </div>
   );
 }
