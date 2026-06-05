@@ -71,7 +71,17 @@ export default function Game() {
 
     ctrlRef.current = {
       setIntensity: (v) => { s.fountain.intensity = v; },
-      togglePause: () => { s.paused = !s.paused; setPaused(s.paused); },
+      togglePause: () => {
+        s.paused = !s.paused;
+        if (s.paused) {
+          ambientSound.suspend();
+          snesMusic.suspend();
+        } else {
+          ambientSound.resume();
+          snesMusic.resume();
+        }
+        setPaused(s.paused);
+      },
       toggleAutoMotion: () => { s.autoMotion = !s.autoMotion; setAutoMotion(s.autoMotion); },
       toggleSnesMode: () => {
         const next = !s.snesMode;

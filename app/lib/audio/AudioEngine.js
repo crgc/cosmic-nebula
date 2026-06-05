@@ -15,4 +15,14 @@ export class AudioEngine {
   stop() {
     throw new Error(`${this.constructor.name} must implement stop()`);
   }
+
+  // eslint-disable-next-line class-methods-use-this
+  suspend() {
+    throw new Error(`${this.constructor.name} must implement suspend()`);
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  resume() {
+    throw new Error(`${this.constructor.name} must implement resume()`);
+  }
 }

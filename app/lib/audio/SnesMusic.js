@@ -17,6 +17,8 @@ export class SnesMusic extends AudioEngine {
 
   #playing = false;
 
+  #suspended = false;
+
   #nextBarTime = 0;
 
   #barIdx = 0;
@@ -109,7 +111,7 @@ export class SnesMusic extends AudioEngine {
   }
 
   #tick() {
-    if (!this.#playing) return;
+    if (!this.#playing || this.#suspended) return;
     while (this.#nextBarTime < this.#actx.currentTime + 2.5) {
       this.#scheduleBar(this.#nextBarTime, this.#barIdx);
       this.#barIdx += 1;
@@ -123,6 +125,7 @@ export class SnesMusic extends AudioEngine {
   start() {
     if (this.#playing) return;
     this.#playing = true;
+    this.#suspended = false;
     // eslint-disable-next-line no-undef
     this.#actx = new (window.AudioContext || window.webkitAudioContext)();
     this.#master = this.#actx.createGain();
@@ -133,8 +136,26 @@ export class SnesMusic extends AudioEngine {
     this.#tick();
   }
 
+  // Freezes the AudioContext timeline — pre-scheduled notes stay queued and
+  // resume exactly where they left off when resume() is called.
+  suspend() {
+    if (!this.#playing || this.#suspended || !this.#actx) return;
+    this.#suspended = true;
+    clearTimeout(this.#timerId);
+    this.#timerId = null;
+    this.#actx.suspend();
+  }
+
+  resume() {
+    if (!this.#playing || !this.#suspended || !this.#actx) return;
+    this.#suspended = false;
+    this.#actx.resume();
+    this.#tick();
+  }
+
   stop() {
     this.#playing = false;
+    this.#suspended = false;
     clearTimeout(this.#timerId);
     if (this.#actx) {
       this.#actx.close();
