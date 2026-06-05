@@ -4,16 +4,17 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import styles from './game.module.css';
 
 // ─── Physics constants ────────────────────────────────────────────────────────
-const GC = 0.4;           // gravitational constant
-const DAMPING = 0.995;    // velocity decay per frame
-const MIN_DIST = 15;      // closest distance used in force calc (avoids singularity)
+const GC = 0.4;
+const DAMPING = 0.995;
+const MIN_DIST = 15;
 const MAX_PARTICLES = 2000;
-const FOUNTAIN_MS = 50;   // ms between particle bursts while button held
-const FOUNTAIN_N = 8;     // particles per burst
-const R_DEFAULT = 30;     // new-well radius
+const FOUNTAIN_MS = 50;
+const FOUNTAIN_N_MAX = 16;    // particles per burst at intensity 100
+const R_DEFAULT = 30;
 const R_MIN = 10;
 const R_MAX = 120;
-const R_STEP = 4;         // radius change per scroll tick
+const R_STEP = 4;
+const FOUNTAIN_HIT_R = 18;   // grab radius for fountain drag
 
 // ─── Pure helpers (no React deps) ─────────────────────────────────────────────
 
@@ -23,9 +24,9 @@ function makeState() {
     particles: [],
     paused: false,
     nextId: 0,
-    dragging: null,   // { well, ox, oy }
-    hovered: null,    // well id
-    fountain: { active: false, x: 0, y: 0, tid: null },
+    dragging: null,     // { well, ox, oy }
+    hovered: null,      // well id
+    fountain: { x: 0, y: 0, dragging: false, tid: null, intensity: 50 },
     mouseX: 0,
     mouseY: 0,
     raf: null,
@@ -44,6 +45,7 @@ function spawnBurst(state, x, y, n) {
       vy: Math.sin(a) * speed,
       life: 280 + Math.random() * 380,
       decay: 0.3 + Math.random() * 0.7,
+      hue: 20 + Math.random() * 70,   // warm yellow-orange glow
     });
   }
 }
@@ -58,7 +60,6 @@ function physicsStep(state) {
       const dy = w.y - p.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
-      // Core repulsion — prevents wells from swallowing particles
       const core = w.radius * 0.4;
       if (dist < core) {
         if (dist > 0.1) {
@@ -69,7 +70,6 @@ function physicsStep(state) {
         continue;
       }
 
-      // Newtonian gravity: F ∝ mass / r²  where mass ∝ radius²
       const mass = w.radius * w.radius;
       const fd = Math.max(dist, MIN_DIST);
       const f = GC * mass / (fd * fd);
@@ -90,7 +90,7 @@ function renderFrame(ctx, W, H, state) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
 
-  // Wells — invisible unless hovered/dragging, but always emit a faint glow
+  // Wells — faint glow, visible outline when active
   for (const w of state.wells) {
     const active = state.dragging?.well === w || state.hovered === w.id;
     const glowR = w.radius * 2.5;
@@ -122,29 +122,53 @@ function renderFrame(ctx, W, H, state) {
     }
   }
 
-  // Particles — white pixels with alpha fade as life runs low
+  // Particles — soft colored dots that fade as life runs out
   ctx.save();
   for (const p of state.particles) {
-    ctx.globalAlpha = Math.min(1, p.life / 80);
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+    const alpha = Math.min(1, p.life / 80);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = `hsl(${p.hue}, 100%, 75%)`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 
-  // Fountain position indicator — animated ripples
-  if (state.fountain.active) {
+  // Fountain — always rendered; animated ripples when active
+  {
+    const f = state.fountain;
+    const isActive = f.intensity > 0;
     const t = Date.now() / 250;
     ctx.save();
-    for (let r = 0; r < 3; r++) {
-      const phase = t - r * 0.9;
-      const rad = 6 + r * 10 + 4 * Math.sin(phase);
-      const alpha = 0.65 * Math.max(0, Math.cos(phase));
+
+    if (isActive) {
+      for (let r = 0; r < 3; r++) {
+        const phase = t - r * 0.9;
+        const rad = 6 + r * 10 + 4 * Math.sin(phase);
+        const alpha = 0.65 * Math.max(0, Math.cos(phase));
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rad, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255,220,60,${alpha})`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+
+    // Center dot
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = isActive ? 'rgba(255,200,50,0.85)' : 'rgba(255,255,255,0.18)';
+    ctx.fill();
+
+    // Drag ring shown while grabbing
+    if (f.dragging) {
       ctx.beginPath();
-      ctx.arc(state.fountain.x, state.fountain.y, rad, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255,220,60,${alpha})`;
-      ctx.lineWidth = 1.5;
+      ctx.arc(f.x, f.y, FOUNTAIN_HIT_R, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,220,60,0.55)';
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
+
     ctx.restore();
   }
 }
@@ -153,10 +177,11 @@ function renderFrame(ctx, W, H, state) {
 
 export default function Game() {
   const canvasRef = useRef(null);
-  const stRef = useRef(null);       // mutable game state
-  const ctrlRef = useRef({});       // functions exposed to React handlers
+  const stRef = useRef(null);
+  const ctrlRef = useRef({});
   const [paused, setPaused] = useState(false);
   const [ended, setEnded] = useState(false);
+  const [intensity, setIntensity] = useState(50);
 
   useEffect(() => {
     if (ended) return;
@@ -168,10 +193,14 @@ export default function Game() {
     if (!stRef.current) stRef.current = makeState();
     const s = stRef.current;
 
-    // Size canvas to viewport
+    // Size canvas to viewport; center fountain on first load
     const resize = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      if (s.fountain.x === 0 && s.fountain.y === 0) {
+        s.fountain.x = canvas.width / 2;
+        s.fountain.y = canvas.height / 2;
+      }
     };
     resize();
     window.addEventListener('resize', resize);
@@ -181,44 +210,42 @@ export default function Game() {
       for (let i = s.wells.length - 1; i >= 0; i--) {
         const w = s.wells[i];
         const dx = x - w.x, dy = y - w.y;
-        // Slightly enlarged hit-target for easier grabbing
         if (dx * dx + dy * dy <= (w.radius + 6) ** 2) return w;
       }
       return null;
     };
 
-    const stopFountain = () => {
-      clearInterval(s.fountain.tid);
-      s.fountain.tid = null;
-      s.fountain.active = false;
-    };
-
-    const startFountain = () => {
-      if (s.fountain.active) return;
-      s.fountain.active = true;
-      s.fountain.x = s.mouseX;
-      s.fountain.y = s.mouseY;
-      spawnBurst(s, s.fountain.x, s.fountain.y, FOUNTAIN_N);
+    const startFountainLoop = () => {
+      if (s.fountain.tid) clearInterval(s.fountain.tid);
       s.fountain.tid = setInterval(() => {
-        if (!s.paused) spawnBurst(s, s.fountain.x, s.fountain.y, FOUNTAIN_N);
+        if (!s.paused && s.fountain.intensity > 0) {
+          const n = Math.max(1, Math.round(s.fountain.intensity / 100 * FOUNTAIN_N_MAX));
+          spawnBurst(s, s.fountain.x, s.fountain.y, n);
+        }
       }, FOUNTAIN_MS);
     };
 
-    // Expose controls so React button handlers can call into the closure
+    startFountainLoop();
+
     ctrlRef.current = {
-      startFountain,
-      stopFountain,
+      setIntensity: (v) => { s.fountain.intensity = v; },
       togglePause: () => {
         s.paused = !s.paused;
         setPaused(s.paused);
       },
       restart: () => {
-        stopFountain();
+        clearInterval(s.fountain.tid);
+        s.fountain.tid = null;
+        const prevIntensity = s.fountain.intensity;
         const fresh = makeState();
         fresh.mouseX = s.mouseX;
         fresh.mouseY = s.mouseY;
+        fresh.fountain.x = canvas.width / 2;
+        fresh.fountain.y = canvas.height / 2;
+        fresh.fountain.intensity = prevIntensity;
         Object.assign(s, fresh);
         setPaused(false);
+        startFountainLoop();
       },
     };
 
@@ -239,6 +266,15 @@ export default function Game() {
     const onMouseDown = (e) => {
       if (e.button !== 0) return;
       const { x, y } = toCanvas(e);
+
+      // Check fountain grab first
+      const fdx = x - s.fountain.x;
+      const fdy = y - s.fountain.y;
+      if (fdx * fdx + fdy * fdy <= FOUNTAIN_HIT_R * FOUNTAIN_HIT_R) {
+        s.fountain.dragging = true;
+        return;
+      }
+
       const w = wellAt(x, y);
       if (w) {
         s.dragging = { well: w, ox: x - w.x, oy: y - w.y };
@@ -249,27 +285,34 @@ export default function Game() {
       }
     };
 
-    // Track mouse on window so drags don't freeze when cursor leaves canvas
     const onMouseMove = (e) => {
       const r = canvas.getBoundingClientRect();
       s.mouseX = e.clientX - r.left;
       s.mouseY = e.clientY - r.top;
 
-      if (s.dragging) {
+      if (s.fountain.dragging) {
+        s.fountain.x = s.mouseX;
+        s.fountain.y = s.mouseY;
+      } else if (s.dragging) {
         s.dragging.well.x = s.mouseX - s.dragging.ox;
         s.dragging.well.y = s.mouseY - s.dragging.oy;
       } else {
-        const w = wellAt(s.mouseX, s.mouseY);
-        s.hovered = w ? w.id : null;
+        s.hovered = wellAt(s.mouseX, s.mouseY)?.id ?? null;
       }
 
-      if (s.fountain.active) {
-        s.fountain.x = s.mouseX;
-        s.fountain.y = s.mouseY;
-      }
+      // Cursor feedback
+      const fdx = s.mouseX - s.fountain.x;
+      const fdy = s.mouseY - s.fountain.y;
+      const overFountain = fdx * fdx + fdy * fdy <= FOUNTAIN_HIT_R * FOUNTAIN_HIT_R;
+      const overWell = !overFountain && !!wellAt(s.mouseX, s.mouseY);
+      const grabbing = s.fountain.dragging || !!s.dragging;
+      canvas.style.cursor = (overFountain || overWell || grabbing) ? 'grab' : 'crosshair';
     };
 
-    const onMouseUp = () => { s.dragging = null; };
+    const onMouseUp = () => {
+      s.dragging = null;
+      s.fountain.dragging = false;
+    };
 
     const onWheel = (e) => {
       const { x, y } = toCanvas(e);
@@ -297,7 +340,8 @@ export default function Game() {
 
     return () => {
       cancelAnimationFrame(s.raf);
-      stopFountain();
+      clearInterval(s.fountain.tid);
+      s.fountain.tid = null;
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mousemove', onMouseMove);
@@ -307,15 +351,12 @@ export default function Game() {
     };
   }, [ended]);
 
-  // ── React button handlers ───────────────────────────────────────────────────
+  // ── React handlers ──────────────────────────────────────────────────────────
 
-  const onParticlesDown = useCallback((e) => {
-    e.preventDefault();
-    ctrlRef.current.startFountain?.();
-  }, []);
-
-  const onParticlesUp = useCallback(() => {
-    ctrlRef.current.stopFountain?.();
+  const onIntensityChange = useCallback((e) => {
+    const v = Number(e.target.value);
+    setIntensity(v);
+    ctrlRef.current.setIntensity?.(v);
   }, []);
 
   const onPause = useCallback(() => {
@@ -363,28 +404,34 @@ export default function Game() {
     <div className={styles.root}>
       <canvas ref={canvasRef} className={styles.canvas} />
       <p className={styles.hint}>
-        Click to place wells &nbsp;·&nbsp; Scroll to resize &nbsp;·&nbsp; Right-click to remove
+        Click to place wells &nbsp;·&nbsp; Drag fountain &nbsp;·&nbsp; Scroll to resize &nbsp;·&nbsp; Right-click to remove
       </p>
       <div className={styles.toolbar}>
-        <button
-          className={styles.btnParticles}
-          onMouseDown={onParticlesDown}
-          onMouseUp={onParticlesUp}
-          onMouseLeave={onParticlesUp}
-          onTouchStart={onParticlesDown}
-          onTouchEnd={onParticlesUp}
-        >
-          ◉ Generate Particles
-        </button>
+        <div className={styles.sliderWrapper}>
+          <span className={styles.sliderLabel}>Intensity</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={intensity}
+            onChange={onIntensityChange}
+            className={styles.slider}
+          />
+          <span className={styles.sliderValue}>{intensity}</span>
+        </div>
         <div className={styles.sep} />
-        <button className={`${styles.btn} ${styles.btnPause}`} onClick={onPause}>
-          {paused ? '▶ Resume' : '⏸ Pause'}
+        <button
+          className={styles.btn}
+          onClick={onPause}
+          title={paused ? 'Resume' : 'Pause'}
+        >
+          {paused ? '▶' : '⏸'}
         </button>
-        <button className={`${styles.btn} ${styles.btnRestart}`} onClick={onRestart}>
-          ↺ Restart
+        <button className={styles.btn} onClick={onRestart} title="Restart">
+          ↺
         </button>
-        <button className={`${styles.btn} ${styles.btnQuit}`} onClick={onQuit}>
-          ✕ Quit
+        <button className={`${styles.btn} ${styles.btnQuit}`} onClick={onQuit} title="Quit">
+          ✕
         </button>
       </div>
     </div>
