@@ -80,10 +80,10 @@ function physicsStep(state) {
       const orbitInfluence = Math.max(0, 1 - dist / (w.radius * 6));
       if (orbitInfluence > maxOrbitInfluence) maxOrbitInfluence = orbitInfluence;
 
-      const core = w.radius * 0.4;
+      const core = w.radius * 0.55;
       if (dist < core) {
         if (dist > 0.1) {
-          const push = ((core - dist) / core) * 1.5;
+          const push = ((core - dist) / core) * 2.5;
           p.vx -= (dx / dist) * push;
           p.vy -= (dy / dist) * push;
         }
@@ -108,7 +108,7 @@ function physicsStep(state) {
     }
 
     // Extra damping when orbiting a well; leaves fountain burst speed untouched
-    const damp = DAMPING * (1 - maxOrbitInfluence * 0.012);
+    const damp = DAMPING * (1 - maxOrbitInfluence * 0.006);
     p.vx *= damp;
     p.vy *= damp;
     p.x += p.vx;
@@ -162,7 +162,7 @@ function renderFrame(ctx, W, H, state) {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = `hsl(${p.hue}, 100%, 75%)`;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 1.0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
