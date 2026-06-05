@@ -7,6 +7,12 @@
 ![Canvas API](https://img.shields.io/badge/Canvas_API-2d-0ea5e9?style=flat-square)
 ![Web Audio API](https://img.shields.io/badge/Web_Audio_API-ambient_sound-ec4899?style=flat-square)
 
+<p align="center">
+  <a href="https://crgc.github.io/cosmic-nebula">
+    <img src="https://img.shields.io/badge/▶_play_live-crgc.github.io%2Fcosmic--nebula-7c3aed?style=for-the-badge" alt="Play live"/>
+  </a>
+</p>
+
 ---
 
 ## What is this?
