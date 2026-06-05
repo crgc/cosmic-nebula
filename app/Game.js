@@ -851,7 +851,7 @@ export default function Game() {
         <button className={amoCls} onClick={onAutoMotion}
           title={autoMotion ? 'Manual wells' : 'Auto-move wells'}>⊙</button>
         <button className={snsBtnCls} onClick={onSnesMode}
-          title={snesMode ? 'Exit SNES mode' : 'SNES mode'}>SFC</button>
+          title={snesMode ? 'Exit SNES mode' : 'SNES mode'}>👾</button>
         <button className={btnCls} onClick={onPause} title={paused ? 'Resume' : 'Pause'}>
           {paused ? '▶' : '⏸'}
         </button>
