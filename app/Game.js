@@ -17,6 +17,10 @@ const R_MAX = 120;
 const R_STEP = 4;
 const FOUNTAIN_HIT_R = 18;   // grab radius for fountain drag
 
+// ─── SNES mode constants ──────────────────────────────────────────────────────
+const SNES_PIXEL = 2;
+const SNES_BG = '#08002a';
+
 // ─── Pure helpers (no React deps) ─────────────────────────────────────────────
 
 function makeState() {
@@ -25,6 +29,8 @@ function makeState() {
     particles: [],
     paused: false,
     autoMotion: false,
+    snesMode: false,
+    stars: [],
     nextId: 0,
     dragging: null,     // { well, ox, oy }
     hovered: null,      // well id
@@ -64,6 +70,174 @@ const DUTCH_HUES = [
 function randomWellHue() {
   return DUTCH_HUES[Math.floor(Math.random() * DUTCH_HUES.length)];
 }
+
+function quantizeHue(h) {
+  return Math.round(h / 30) * 30 % 360;
+}
+
+function makeStars(w, h) {
+  const stars = [];
+  for (let i = 0; i < 280; i++) {
+    stars.push({
+      x: Math.floor(Math.random() * w),
+      y: Math.floor(Math.random() * h),
+      size: Math.random() < 0.75 ? 1 : 2,
+      bright: 0.3 + Math.random() * 0.7,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+  return stars;
+}
+
+// ─── SNES Chiptune Engine ─────────────────────────────────────────────────────
+
+const CHIP_BPM = 140;
+const CHIP_BEAT = 60 / CHIP_BPM;
+const CHIP_EIGHTH = CHIP_BEAT / 2;
+const CHIP_BAR = CHIP_BEAT * 4;
+
+// A-minor space theme: 4 bars × 8 eighth notes
+const CHIP_MELODY = [
+  // Bar 1 – Am
+  659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 523.25, 587.33,
+  // Bar 2 – Am (higher)
+  880.00, 1046.50, 880.00, 783.99, 659.25, 587.33, 523.25, 659.25,
+  // Bar 3 – F/C
+  698.46, 880.00, 1046.50, 880.00, 698.46, 659.25, 587.33, 523.25,
+  // Bar 4 – G → Am resolve
+  783.99, 987.77, 1174.66, 987.77, 880.00, 783.99, 659.25, 0,
+];
+
+// Bass: 4 bars × 4 quarter notes
+const CHIP_BASS = [
+  110.00, 164.81, 110.00, 164.81,
+  110.00, 164.81, 130.81, 196.00,
+   87.31, 130.81,  87.31, 130.81,
+   98.00, 146.83,  98.00, 164.81,
+];
+
+class SnesMusic {
+  constructor() {
+    this.actx = null;
+    this.master = null;
+    this.playing = false;
+    this.nextBarTime = 0;
+    this.barIdx = 0;
+    this.timerId = null;
+  }
+
+  _note(freq, t, dur, type = 'square', vol = 0.15) {
+    if (!freq || !this.actx) return;
+    const osc = this.actx.createOscillator();
+    const g = this.actx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.006);
+    g.gain.setValueAtTime(vol, t + dur * 0.82);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t);
+    osc.stop(t + dur + 0.01);
+  }
+
+  _kick(t) {
+    if (!this.actx) return;
+    const osc = this.actx.createOscillator();
+    const g = this.actx.createGain();
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(0.01, t + 0.22);
+    g.gain.setValueAtTime(0.38, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.23);
+  }
+
+  _hihat(t) {
+    if (!this.actx) return;
+    const dur = 0.035;
+    const buf = this.actx.createBuffer(1, Math.ceil(this.actx.sampleRate * dur), this.actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.actx.createBufferSource();
+    src.buffer = buf;
+    const filt = this.actx.createBiquadFilter();
+    filt.type = 'highpass';
+    filt.frequency.value = 9000;
+    const g = this.actx.createGain();
+    g.gain.setValueAtTime(0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.master);
+    src.start(t);
+    src.stop(t + dur + 0.01);
+  }
+
+  _scheduleBar(startTime, barIdx) {
+    const b = barIdx % 4;
+    const mOff = b * 8;
+    const bOff = b * 4;
+
+    // Melody – square wave
+    for (let i = 0; i < 8; i++) {
+      this._note(CHIP_MELODY[mOff + i], startTime + i * CHIP_EIGHTH, CHIP_EIGHTH * 0.88, 'square', 0.10);
+    }
+
+    // Bass – triangle wave
+    for (let i = 0; i < 4; i++) {
+      this._note(CHIP_BASS[bOff + i], startTime + i * CHIP_BEAT, CHIP_BEAT * 0.88, 'triangle', 0.16);
+    }
+
+    // Drums: kick on beats 1 & 3
+    this._kick(startTime);
+    this._kick(startTime + CHIP_BEAT * 2);
+
+    // Hi-hat on every eighth note
+    for (let i = 0; i < 8; i++) {
+      this._hihat(startTime + i * CHIP_EIGHTH);
+    }
+  }
+
+  start() {
+    if (this.playing) return;
+    this.playing = true;
+    this.actx = new (window.AudioContext || window.webkitAudioContext)();
+    this.master = this.actx.createGain();
+    this.master.gain.value = 0.42;
+    this.master.connect(this.actx.destination);
+    this.nextBarTime = this.actx.currentTime + 0.05;
+    this.barIdx = 0;
+
+    const tick = () => {
+      if (!this.playing) return;
+      while (this.nextBarTime < this.actx.currentTime + 2.5) {
+        this._scheduleBar(this.nextBarTime, this.barIdx++);
+        this.nextBarTime += CHIP_BAR;
+      }
+      this.timerId = setTimeout(tick, 400);
+    };
+    tick();
+  }
+
+  stop() {
+    this.playing = false;
+    clearTimeout(this.timerId);
+    if (this.actx) {
+      this.actx.close();
+      this.actx = null;
+      this.master = null;
+    }
+  }
+}
+
+// Module-level singleton; created once, reused across mode toggles
+const snesMusic = new SnesMusic();
+
+// ─── Spawn / physics helpers ──────────────────────────────────────────────────
 
 function spawnBurst(state, x, y, n) {
   for (let i = 0; i < n && state.particles.length < MAX_PARTICLES; i++) {
@@ -167,7 +341,14 @@ function physicsStep(state) {
   }
 }
 
+// ─── Normal renderer ──────────────────────────────────────────────────────────
+
 function renderFrame(ctx, W, H, state) {
+  if (state.snesMode) {
+    renderFrameSnes(ctx, W, H, state);
+    return;
+  }
+
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
 
@@ -255,7 +436,97 @@ function renderFrame(ctx, W, H, state) {
   }
 }
 
+// ─── SNES renderer ────────────────────────────────────────────────────────────
+
+function renderFrameSnes(ctx, W, H, state) {
+  // Dark space background
+  ctx.fillStyle = SNES_BG;
+  ctx.fillRect(0, 0, W, H);
+
+  // Pixel starfield
+  const t = Date.now() / 1100;
+  for (const star of state.stars) {
+    const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(t + star.phase));
+    ctx.globalAlpha = star.bright * twinkle;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(star.x, star.y, star.size, star.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // Wells — quantized saturated glow + thick pixel ring
+  for (const w of state.wells) {
+    const active = state.dragging?.well === w || state.hovered === w.id;
+    const h = quantizeHue(w.hue);
+    const glowR = w.radius * 2.2;
+
+    const grd = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, glowR);
+    if (active) {
+      grd.addColorStop(0, `hsla(${h},100%,70%,0.32)`);
+      grd.addColorStop(0.5, `hsla(${h},100%,55%,0.14)`);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+    } else {
+      grd.addColorStop(0, `hsla(${h},100%,62%,0.20)`);
+      grd.addColorStop(0.5, `hsla(${h},100%,45%,0.08)`);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+    }
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, glowR, 0, Math.PI * 2);
+    ctx.fillStyle = grd;
+    ctx.fill();
+
+    // Thick pixelated ring
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsl(${h},100%,${active ? 92 : 78}%)`;
+    ctx.lineWidth = active ? 4 : 3;
+    ctx.setLineDash([SNES_PIXEL * 2, SNES_PIXEL * 2]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Bright 4×4 core square
+    const cs = SNES_PIXEL * 2;
+    ctx.fillStyle = `hsl(${h},100%,96%)`;
+    ctx.fillRect(Math.round(w.x) - cs, Math.round(w.y) - cs, cs * 2, cs * 2);
+  }
+
+  // Particles — 2×2 pixel blocks snapped to grid
+  ctx.save();
+  for (const p of state.particles) {
+    const alpha = Math.min(1, p.life / 80);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = `hsl(${quantizeHue(p.hue)},100%,75%)`;
+    ctx.fillRect(
+      Math.floor(p.x / SNES_PIXEL) * SNES_PIXEL,
+      Math.floor(p.y / SNES_PIXEL) * SNES_PIXEL,
+      SNES_PIXEL, SNES_PIXEL,
+    );
+  }
+  ctx.restore();
+
+  // Fountain — blinking pixel cross
+  const f = state.fountain;
+  const isActive = f.intensity > 0;
+  const blink = !isActive || Math.floor(Date.now() / 280) % 2;
+  const fpx = Math.round(f.x / SNES_PIXEL) * SNES_PIXEL;
+  const fpy = Math.round(f.y / SNES_PIXEL) * SNES_PIXEL;
+  ctx.fillStyle = blink
+    ? (isActive ? '#ffdc3c' : 'rgba(255,255,255,0.4)')
+    : 'rgba(255,255,255,0.15)';
+  ctx.fillRect(fpx - 6, fpy - SNES_PIXEL, 12, SNES_PIXEL * 2);   // horizontal
+  ctx.fillRect(fpx - SNES_PIXEL, fpy - 6, SNES_PIXEL * 2, 12);   // vertical
+
+  if (f.dragging) {
+    ctx.strokeStyle = 'rgba(255,220,60,0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(fpx - FOUNTAIN_HIT_R, fpy - FOUNTAIN_HIT_R, FOUNTAIN_HIT_R * 2, FOUNTAIN_HIT_R * 2);
+  }
+}
+
 // ─── Component ─────────────────────────────────────────────────────────────────
+
+function cx(...classes) {
+  return classes.filter(Boolean).join(' ');
+}
 
 export default function Game() {
   const canvasRef = useRef(null);
@@ -265,6 +536,7 @@ export default function Game() {
   const [ended, setEnded] = useState(false);
   const [intensity, setIntensity] = useState(50);
   const [autoMotion, setAutoMotion] = useState(false);
+  const [snesMode, setSnesMode] = useState(false);
 
   useEffect(() => {
     if (ended) return;
@@ -286,6 +558,7 @@ export default function Game() {
         s.fountain.x = canvas.width / 2;
         s.fountain.y = canvas.height / 2;
       }
+      if (s.snesMode) s.stars = makeStars(canvas.width, canvas.height);
     };
     resize();
     window.addEventListener('resize', resize);
@@ -322,9 +595,22 @@ export default function Game() {
         s.autoMotion = !s.autoMotion;
         setAutoMotion(s.autoMotion);
       },
+      toggleSnesMode: () => {
+        const next = !s.snesMode;
+        s.snesMode = next;
+        if (next) {
+          s.stars = makeStars(canvas.width, canvas.height);
+          snesMusic.start();
+        } else {
+          snesMusic.stop();
+        }
+        setSnesMode(next);
+      },
       restart: () => {
         clearInterval(s.fountain.tid);
         s.fountain.tid = null;
+        // Stop music; restart always resets to normal mode
+        if (s.snesMode) snesMusic.stop();
         const prevIntensity = s.fountain.intensity;
         const fresh = makeState();
         fresh.mouseX = s.mouseX;
@@ -337,6 +623,7 @@ export default function Game() {
         Object.assign(s, fresh);
         setPaused(false);
         setAutoMotion(false);
+        setSnesMode(false);
         startFountainLoop();
       },
     };
@@ -459,6 +746,10 @@ export default function Game() {
     ctrlRef.current.toggleAutoMotion?.();
   }, []);
 
+  const onSnesMode = useCallback(() => {
+    ctrlRef.current.toggleSnesMode?.();
+  }, []);
+
   const onRestart = useCallback(() => {
     ctrlRef.current.restart?.();
   }, []);
@@ -468,6 +759,7 @@ export default function Game() {
     if (s) {
       clearInterval(s.fountain.tid);
       cancelAnimationFrame(s.raf);
+      if (s.snesMode) snesMusic.stop();
     }
     setEnded(true);
   }, []);
@@ -476,7 +768,23 @@ export default function Game() {
     stRef.current = null;
     setEnded(false);
     setPaused(false);
+    setSnesMode(false);
   }, []);
+
+  // ── Derived class names ─────────────────────────────────────────────────────
+
+  const sn = snesMode;
+  const rootCls   = cx(styles.root,        sn && styles.snesRoot);
+  const hintCls   = cx(styles.hint,        sn && styles.snesHint);
+  const tbCls     = cx(styles.toolbar,     sn && styles.snesToolbar);
+  const lblCls    = cx(styles.sliderLabel, sn && styles.snesSliderLabel);
+  const valCls    = cx(styles.sliderValue, sn && styles.snesSliderValue);
+  const sldCls    = cx(styles.slider,      sn && styles.snesSlider);
+  const sepCls    = cx(styles.sep,         sn && styles.snesSep);
+  const btnCls    = cx(styles.btn,         sn && styles.snesBtn);
+  const quitCls   = cx(styles.btn,         styles.btnQuit, sn && styles.snesBtn, sn && styles.snsBtnQuit);
+  const amoCls    = cx(styles.btn, sn && styles.snesBtn, autoMotion && (sn ? styles.snsBtnActive : styles.btnActive));
+  const snsBtnCls = cx(styles.btn, sn && styles.snesBtn, sn && styles.snsBtnActive);
 
   // ── End screen ──────────────────────────────────────────────────────────────
 
@@ -497,43 +805,50 @@ export default function Game() {
   // ── Game screen ─────────────────────────────────────────────────────────────
 
   return (
-    <div className={styles.root}>
+    <div className={rootCls}>
       <canvas ref={canvasRef} className={styles.canvas} />
-      <p className={styles.hint}>
+      <p className={hintCls}>
         Click to place wells &nbsp;·&nbsp; Drag fountain &nbsp;·&nbsp; Scroll to resize &nbsp;·&nbsp; Right-click to remove
       </p>
-      <div className={styles.toolbar}>
+      <div className={tbCls}>
         <div className={styles.sliderWrapper}>
-          <span className={styles.sliderLabel}>Intensity</span>
+          <span className={lblCls}>Intensity</span>
           <input
             type="range"
             min="0"
             max="100"
             value={intensity}
             onChange={onIntensityChange}
-            className={styles.slider}
+            className={sldCls}
           />
-          <span className={styles.sliderValue}>{intensity}</span>
+          <span className={valCls}>{intensity}</span>
         </div>
-        <div className={styles.sep} />
+        <div className={sepCls} />
         <button
-          className={`${styles.btn} ${autoMotion ? styles.btnActive : ''}`}
+          className={amoCls}
           onClick={onAutoMotion}
           title={autoMotion ? 'Manual wells' : 'Auto-move wells'}
         >
           ⊙
         </button>
         <button
-          className={styles.btn}
+          className={snsBtnCls}
+          onClick={onSnesMode}
+          title={snesMode ? 'Exit SNES mode' : 'SNES mode'}
+        >
+          SFC
+        </button>
+        <button
+          className={btnCls}
           onClick={onPause}
           title={paused ? 'Resume' : 'Pause'}
         >
           {paused ? '▶' : '⏸'}
         </button>
-        <button className={styles.btn} onClick={onRestart} title="Restart">
+        <button className={btnCls} onClick={onRestart} title="Restart">
           ↺
         </button>
-        <button className={`${styles.btn} ${styles.btnQuit}`} onClick={onQuit} title="Quit">
+        <button className={quitCls} onClick={onQuit} title="Quit">
           ✕
         </button>
       </div>

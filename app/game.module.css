@@ -199,3 +199,107 @@
   border-color: rgba(255, 255, 255, 0.55);
   color: #fff;
 }
+
+/* ── SNES Mode ──────────────────────────────────────────────────────────────── */
+
+/* Scanline overlay */
+.snesRoot::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.16) 2px,
+    rgba(0, 0, 0, 0.16) 4px
+  );
+  z-index: 100;
+}
+
+.snesToolbar {
+  background: #120038;
+  border: 3px solid #8800ee;
+  border-radius: 0;
+  box-shadow:
+    0 0 0 2px #000,
+    0 0 0 5px #8800ee,
+    0 0 28px rgba(140, 0, 255, 0.35);
+}
+
+.snesSliderLabel {
+  color: #aa44ff;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 6px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.snesSliderValue {
+  color: #ffdd00;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 9px;
+}
+
+.snesSlider {
+  accent-color: #cc44ff;
+}
+
+.snesSep {
+  background: #8800ee;
+}
+
+.snesBtn {
+  background: #1e0050;
+  border: 2px solid #9933ff;
+  border-radius: 0;
+  color: #cc88ff;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  box-shadow: 3px 3px 0 #000;
+  transition: none;
+  image-rendering: pixelated;
+}
+
+.snesBtn:hover {
+  background: #2e0070;
+  border-color: #ff88ff;
+  color: #ffffff;
+  box-shadow: 3px 3px 0 #000;
+  transform: none;
+}
+
+.snesBtn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #000;
+}
+
+/* SFC active state (SNES mode is ON) */
+.snsBtnActive {
+  background: #003344;
+  border-color: #00ccff;
+  color: #00eeff;
+  box-shadow: 3px 3px 0 #000, 0 0 10px rgba(0, 200, 255, 0.4);
+}
+
+.snsBtnActive:hover {
+  background: #004466;
+  border-color: #44ddff;
+  color: #ffffff;
+  box-shadow: 3px 3px 0 #000, 0 0 14px rgba(0, 200, 255, 0.5);
+}
+
+.snsBtnQuit:hover {
+  background: #440000;
+  border-color: #ff4444;
+  color: #ff9999;
+  box-shadow: 3px 3px 0 #000;
+}
+
+.snesHint {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 7px;
+  color: rgba(160, 60, 220, 0.60);
+  letter-spacing: 0.03em;
+}
