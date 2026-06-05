@@ -33,6 +33,12 @@ function makeState() {
   };
 }
 
+function randomWellHue() {
+  // Spread across the full spectrum in 30° steps; excludes near-black hues
+  const steps = [0, 30, 60, 90, 150, 180, 210, 270, 300, 330];
+  return steps[Math.floor(Math.random() * steps.length)];
+}
+
 function spawnBurst(state, x, y, n) {
   for (let i = 0; i < n && state.particles.length < MAX_PARTICLES; i++) {
     const a = Math.random() * Math.PI * 2;
@@ -45,7 +51,7 @@ function spawnBurst(state, x, y, n) {
       vy: Math.sin(a) * speed,
       life: 280 + Math.random() * 380,
       decay: 0.3 + Math.random() * 0.7,
-      hue: 20 + Math.random() * 70,   // warm yellow-orange glow
+      hue: 50 + Math.random() * 20,   // warm yellow-white fountain glow
     });
   }
 }
@@ -55,10 +61,21 @@ function physicsStep(state) {
   for (let i = pts.length - 1; i >= 0; i--) {
     const p = pts[i];
 
+    let sumSin = 0, sumCos = 0, totalWeight = 0;
+
     for (const w of state.wells) {
       const dx = w.x - p.x;
       const dy = w.y - p.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
+
+      // Color influence: falls off beyond 8× well radius
+      const influence = Math.max(0, 1 - dist / (w.radius * 8));
+      if (influence > 0) {
+        const rad = (w.hue * Math.PI) / 180;
+        sumSin += influence * Math.sin(rad);
+        sumCos += influence * Math.cos(rad);
+        totalWeight += influence;
+      }
 
       const core = w.radius * 0.4;
       if (dist < core) {
@@ -77,6 +94,16 @@ function physicsStep(state) {
       p.vy += (dy / dist) * f;
     }
 
+    // Smoothly shift particle hue toward the blended well color
+    if (totalWeight > 0) {
+      const targetHue = (Math.atan2(sumSin / totalWeight, sumCos / totalWeight) * 180 / Math.PI + 360) % 360;
+      let delta = targetHue - p.hue;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      const t = Math.min(1, totalWeight) * 0.12;
+      p.hue = (p.hue + delta * t + 360) % 360;
+    }
+
     p.vx *= DAMPING;
     p.vy *= DAMPING;
     p.x += p.vx;
@@ -90,19 +117,20 @@ function renderFrame(ctx, W, H, state) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
 
-  // Wells — faint glow, visible outline when active
+  // Wells — colored glow matching well's hue
   for (const w of state.wells) {
     const active = state.dragging?.well === w || state.hovered === w.id;
     const glowR = w.radius * 2.5;
+    const h = w.hue;
     const grd = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, glowR);
 
     if (active) {
-      grd.addColorStop(0, 'rgba(80,130,255,0.18)');
-      grd.addColorStop(0.45, 'rgba(50,100,220,0.08)');
+      grd.addColorStop(0, `hsla(${h},90%,70%,0.22)`);
+      grd.addColorStop(0.45, `hsla(${h},80%,55%,0.10)`);
       grd.addColorStop(1, 'rgba(0,0,0,0)');
     } else {
-      grd.addColorStop(0, 'rgba(50,90,200,0.07)');
-      grd.addColorStop(0.45, 'rgba(30,60,160,0.03)');
+      grd.addColorStop(0, `hsla(${h},80%,60%,0.10)`);
+      grd.addColorStop(0.45, `hsla(${h},70%,45%,0.04)`);
       grd.addColorStop(1, 'rgba(0,0,0,0)');
     }
 
@@ -114,7 +142,7 @@ function renderFrame(ctx, W, H, state) {
     if (active) {
       ctx.beginPath();
       ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(120,170,255,0.4)';
+      ctx.strokeStyle = `hsla(${h},90%,75%,0.5)`;
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 5]);
       ctx.stroke();
@@ -279,7 +307,7 @@ export default function Game() {
       if (w) {
         s.dragging = { well: w, ox: x - w.x, oy: y - w.y };
       } else {
-        const nw = { x, y, radius: R_DEFAULT, id: s.nextId++ };
+        const nw = { x, y, radius: R_DEFAULT, id: s.nextId++, hue: randomWellHue() };
         s.wells.push(nw);
         s.dragging = { well: nw, ox: 0, oy: 0 };
       }
