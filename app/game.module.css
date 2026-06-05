@@ -1,0 +1,176 @@
+.root {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  overflow: hidden;
+}
+
+.canvas {
+  display: block;
+  cursor: crosshair;
+}
+
+/* ── Hint text ──────────────────────────────────────────────────────────────── */
+
+.hint {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 11px;
+  font-family: 'SF Mono', 'Fira Mono', 'Cascadia Code', monospace;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: fadeHint 10s ease-in-out forwards;
+}
+
+@keyframes fadeHint {
+  0%   { opacity: 0; }
+  8%   { opacity: 1; }
+  75%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ── Toolbar ────────────────────────────────────────────────────────────────── */
+
+.toolbar {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 10px 18px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 4px 32px rgba(0, 0, 0, 0.6);
+}
+
+.btnParticles {
+  background: rgba(255, 225, 55, 0.12);
+  border: 1px solid rgba(255, 225, 55, 0.35);
+  color: rgba(255, 225, 55, 0.9);
+  font-size: 13px;
+  font-family: inherit;
+  padding: 8px 18px;
+  border-radius: 9px;
+  cursor: pointer;
+  letter-spacing: 0.03em;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.btnParticles:hover {
+  background: rgba(255, 225, 55, 0.2);
+  border-color: rgba(255, 225, 55, 0.6);
+}
+
+.btnParticles:active {
+  background: rgba(255, 225, 55, 0.3);
+  transform: scale(0.97);
+}
+
+/* ── Separator ──────────────────────────────────────────────────────────────── */
+
+.sep {
+  width: 1px;
+  height: 26px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* ── Generic control button ─────────────────────────────────────────────────── */
+
+.btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+  font-family: inherit;
+  padding: 8px 16px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.08s;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btnQuit:hover {
+  background: rgba(255, 70, 70, 0.12);
+  border-color: rgba(255, 100, 100, 0.38);
+  color: rgba(255, 130, 130, 0.9);
+}
+
+/* ── End screen ─────────────────────────────────────────────────────────────── */
+
+.endScreen {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.endCard {
+  text-align: center;
+  color: rgba(255, 255, 255, 0.85);
+  animation: fadeIn 0.6s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.endCard h1 {
+  font-size: 2.2rem;
+  font-weight: 300;
+  letter-spacing: 0.12em;
+  margin-bottom: 10px;
+}
+
+.endCard p {
+  font-size: 1rem;
+  color: rgba(255, 255, 255, 0.35);
+  letter-spacing: 0.05em;
+  margin-bottom: 36px;
+}
+
+.btnPlayAgain {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 14px;
+  font-family: inherit;
+  padding: 11px 28px;
+  border-radius: 9px;
+  cursor: pointer;
+  letter-spacing: 0.06em;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.btnPlayAgain:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #fff;
+}
