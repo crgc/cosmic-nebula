@@ -37,8 +37,32 @@ function makeState() {
   };
 }
 
+// Hues sampled from the Dutch palette
+const DUTCH_HUES = [
+   46,  // Sunflower
+   38,  // Radiant Yellow
+   16,  // Puffins Bill
+    3,  // Red Pigment
+   74,  // Energos
+   68,  // Android Green
+  107,  // Pixelated Grass
+  168,  // Turkish Aqua
+  173,  // Blue Martina
+  192,  // Mediterranean Sea
+  224,  // Merchant Marine Blue
+  229,  // 20000 Leagues Under the Sea
+  258,  // Circumorbital Ring
+  282,  // Forgotten Purple
+  291,  // Lavender Tea
+  308,  // Magenta Purple
+  328,  // Very Berry
+  340,  // Hollyhock
+  345,  // Lavender Rose
+  355,  // Barbe... (partial swatch)
+];
+
 function randomWellHue() {
-  return Math.random() * 360;
+  return DUTCH_HUES[Math.floor(Math.random() * DUTCH_HUES.length)];
 }
 
 function spawnBurst(state, x, y, n) {
