@@ -4,8 +4,8 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import styles from './game.module.css';
 
 // ─── Physics constants ────────────────────────────────────────────────────────
-const GC = 0.4;
-const DAMPING = 0.995;
+const GC = 0.12;
+const DAMPING = 0.997;
 const MIN_DIST = 15;
 const MAX_PARTICLES = 3000;
 const WELL_AUTO_SPD = 1.0;
@@ -112,7 +112,6 @@ function physicsStep(state) {
     const p = pts[i];
 
     let sumSin = 0, sumCos = 0, totalWeight = 0;
-    let maxOrbitInfluence = 0;
 
     for (const w of state.wells) {
       const dx = w.x - p.x;
@@ -128,13 +127,9 @@ function physicsStep(state) {
         totalWeight += influence;
       }
 
-      // Gravity and damping only apply within 6× well radius;
+      // Gravity only applies within 10× well radius;
       // beyond that, particles drift freely and the screen stays populated
-      const gravRange = w.radius * 6;
-      if (dist > gravRange) continue;
-
-      const orbitInfluence = 1 - dist / gravRange;
-      if (orbitInfluence > maxOrbitInfluence) maxOrbitInfluence = orbitInfluence;
+      if (dist > w.radius * 10) continue;
 
       const core = w.radius * 0.55;
       if (dist < core) {
@@ -163,10 +158,8 @@ function physicsStep(state) {
       p.hue = (p.hue + delta * t + 360) % 360;
     }
 
-    // Extra damping when orbiting a well; leaves fountain burst speed untouched
-    const damp = DAMPING * (1 - maxOrbitInfluence * 0.006);
-    p.vx *= damp;
-    p.vy *= damp;
+    p.vx *= DAMPING;
+    p.vy *= DAMPING;
     p.x += p.vx;
     p.y += p.vy;
     p.life -= p.decay;
