@@ -34,9 +34,7 @@ function makeState() {
 }
 
 function randomWellHue() {
-  // Spread across the full spectrum in 30° steps; excludes near-black hues
-  const steps = [0, 30, 60, 90, 150, 180, 210, 270, 300, 330];
-  return steps[Math.floor(Math.random() * steps.length)];
+  return Math.random() * 360;
 }
 
 function spawnBurst(state, x, y, n) {
@@ -62,6 +60,7 @@ function physicsStep(state) {
     const p = pts[i];
 
     let sumSin = 0, sumCos = 0, totalWeight = 0;
+    let maxOrbitInfluence = 0;
 
     for (const w of state.wells) {
       const dx = w.x - p.x;
@@ -76,6 +75,10 @@ function physicsStep(state) {
         sumCos += influence * Math.cos(rad);
         totalWeight += influence;
       }
+
+      // Orbit damping influence: peaks at well edge, fades beyond 6× radius
+      const orbitInfluence = Math.max(0, 1 - dist / (w.radius * 6));
+      if (orbitInfluence > maxOrbitInfluence) maxOrbitInfluence = orbitInfluence;
 
       const core = w.radius * 0.4;
       if (dist < core) {
@@ -104,8 +107,10 @@ function physicsStep(state) {
       p.hue = (p.hue + delta * t + 360) % 360;
     }
 
-    p.vx *= DAMPING;
-    p.vy *= DAMPING;
+    // Extra damping when orbiting a well; leaves fountain burst speed untouched
+    const damp = DAMPING * (1 - maxOrbitInfluence * 0.012);
+    p.vx *= damp;
+    p.vy *= damp;
     p.x += p.vx;
     p.y += p.vy;
     p.life -= p.decay;
