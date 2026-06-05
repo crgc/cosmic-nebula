@@ -7,7 +7,8 @@ import styles from './game.module.css';
 const GC = 0.4;
 const DAMPING = 0.995;
 const MIN_DIST = 15;
-const MAX_PARTICLES = 2000;
+const MAX_PARTICLES = 3000;
+const WELL_AUTO_SPD = 1.0;
 const FOUNTAIN_MS = 50;
 const FOUNTAIN_N_MAX = 16;    // particles per burst at intensity 100
 const R_DEFAULT = 30;
@@ -23,12 +24,15 @@ function makeState() {
     wells: [],
     particles: [],
     paused: false,
+    autoMotion: false,
     nextId: 0,
     dragging: null,     // { well, ox, oy }
     hovered: null,      // well id
     fountain: { x: 0, y: 0, dragging: false, tid: null, intensity: 50 },
     mouseX: 0,
     mouseY: 0,
+    canvasW: 0,
+    canvasH: 0,
     raf: null,
   };
 }
@@ -55,6 +59,30 @@ function spawnBurst(state, x, y, n) {
 }
 
 function physicsStep(state) {
+  // Well auto-motion
+  if (state.autoMotion) {
+    const W = state.canvasW, H = state.canvasH;
+    for (const w of state.wells) {
+      if (state.dragging?.well === w) continue;
+      if (w.avx === undefined) {
+        const a = Math.random() * Math.PI * 2;
+        w.avx = Math.cos(a) * WELL_AUTO_SPD;
+        w.avy = Math.sin(a) * WELL_AUTO_SPD;
+      }
+      w.avx += (Math.random() - 0.5) * 0.08;
+      w.avy += (Math.random() - 0.5) * 0.08;
+      const spd = Math.sqrt(w.avx * w.avx + w.avy * w.avy);
+      if (spd > WELL_AUTO_SPD) { w.avx = w.avx / spd * WELL_AUTO_SPD; w.avy = w.avy / spd * WELL_AUTO_SPD; }
+      w.x += w.avx;
+      w.y += w.avy;
+      const m = w.radius + 20;
+      if (w.x < m) { w.x = m; w.avx = Math.abs(w.avx); }
+      if (w.x > W - m) { w.x = W - m; w.avx = -Math.abs(w.avx); }
+      if (w.y < m) { w.y = m; w.avy = Math.abs(w.avy); }
+      if (w.y > H - m) { w.y = H - m; w.avy = -Math.abs(w.avy); }
+    }
+  }
+
   const pts = state.particles;
   for (let i = pts.length - 1; i >= 0; i--) {
     const p = pts[i];
@@ -68,16 +96,20 @@ function physicsStep(state) {
       const dist = Math.sqrt(dx * dx + dy * dy);
 
       // Color influence: falls off beyond 8× well radius
-      const influence = Math.max(0, 1 - dist / (w.radius * 8));
-      if (influence > 0) {
+      if (dist < w.radius * 8) {
+        const influence = 1 - dist / (w.radius * 8);
         const rad = (w.hue * Math.PI) / 180;
         sumSin += influence * Math.sin(rad);
         sumCos += influence * Math.cos(rad);
         totalWeight += influence;
       }
 
-      // Orbit damping influence: peaks at well edge, fades beyond 6× radius
-      const orbitInfluence = Math.max(0, 1 - dist / (w.radius * 6));
+      // Gravity and damping only apply within 6× well radius;
+      // beyond that, particles drift freely and the screen stays populated
+      const gravRange = w.radius * 6;
+      if (dist > gravRange) continue;
+
+      const orbitInfluence = 1 - dist / gravRange;
       if (orbitInfluence > maxOrbitInfluence) maxOrbitInfluence = orbitInfluence;
 
       const core = w.radius * 0.55;
@@ -215,6 +247,7 @@ export default function Game() {
   const [paused, setPaused] = useState(false);
   const [ended, setEnded] = useState(false);
   const [intensity, setIntensity] = useState(50);
+  const [autoMotion, setAutoMotion] = useState(false);
 
   useEffect(() => {
     if (ended) return;
@@ -230,6 +263,8 @@ export default function Game() {
     const resize = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      s.canvasW = canvas.width;
+      s.canvasH = canvas.height;
       if (s.fountain.x === 0 && s.fountain.y === 0) {
         s.fountain.x = canvas.width / 2;
         s.fountain.y = canvas.height / 2;
@@ -266,6 +301,10 @@ export default function Game() {
         s.paused = !s.paused;
         setPaused(s.paused);
       },
+      toggleAutoMotion: () => {
+        s.autoMotion = !s.autoMotion;
+        setAutoMotion(s.autoMotion);
+      },
       restart: () => {
         clearInterval(s.fountain.tid);
         s.fountain.tid = null;
@@ -276,8 +315,11 @@ export default function Game() {
         fresh.fountain.x = canvas.width / 2;
         fresh.fountain.y = canvas.height / 2;
         fresh.fountain.intensity = prevIntensity;
+        fresh.canvasW = canvas.width;
+        fresh.canvasH = canvas.height;
         Object.assign(s, fresh);
         setPaused(false);
+        setAutoMotion(false);
         startFountainLoop();
       },
     };
@@ -396,6 +438,10 @@ export default function Game() {
     ctrlRef.current.togglePause?.();
   }, []);
 
+  const onAutoMotion = useCallback(() => {
+    ctrlRef.current.toggleAutoMotion?.();
+  }, []);
+
   const onRestart = useCallback(() => {
     ctrlRef.current.restart?.();
   }, []);
@@ -453,6 +499,13 @@ export default function Game() {
           <span className={styles.sliderValue}>{intensity}</span>
         </div>
         <div className={styles.sep} />
+        <button
+          className={`${styles.btn} ${autoMotion ? styles.btnActive : ''}`}
+          onClick={onAutoMotion}
+          title={autoMotion ? 'Manual wells' : 'Auto-move wells'}
+        >
+          ⊙
+        </button>
         <button
           className={styles.btn}
           onClick={onPause}
